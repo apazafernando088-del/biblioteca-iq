@@ -2,16 +2,77 @@ import streamlit as st
 import numpy as np
 import matplotlib.pyplot as plt
 import requests
+from datos_quimica import BIBLIOTECA
 
-st.set_page_config(page_title="Biblioteca IQ", page_icon="🧪")
-st.title("🧪 Biblioteca de Ingeniería Química")
-st.write("Simulador, calculadora conectada a PubChem y apuntes de estudio")
+st.set_page_config(page_title="Biblioteca IQ - UNSa", page_icon="🧪")
+st.title("🧪 Biblioteca de Química General")
+st.caption("Ingeniería Química — Teoría, Tramparios de Examen y Simuladores")
 
-tab1, tab2, tab3 = st.tabs(["🌡️ Gases Ideales", "⚖️ Estequiometría + API", "📚 Biblioteca Teórica"])
+tab1, tab2, tab3 = st.tabs(["📚 Apuntes UNSa", "⚖️ Estequiometría + API", "🌡️ Gases Ideales"])
 
-# --- PESTAÑA 1: GASES IDEALES ---
+# --- PESTAÑA 1: BIBLIOTECA COMPLETA ---
 with tab1:
-    st.subheader("Ley de los Gases Ideales")
+    st.subheader("Guía de Estudio por Unidad")
+    
+    # Filtro por unidad temática
+    unidades = ["Todas las unidades"] + sorted(list(set(info["unidad"] for info in BIBLIOTECA.values())))
+    unidad_sel = st.selectbox("Filtrar por tema:", unidades)
+    
+    # Buscador por palabra clave
+    busqueda = st.text_input("🔍 Buscar concepto, fórmula o trampa (ej: Hess, buffer, Nernst):").lower()
+    
+    encontrados = 0
+    for titulo, info in BIBLIOTECA.items():
+        coincide_unidad = (unidad_sel == "Todas las unidades") or (info["unidad"] == unidad_sel)
+        texto_completo = (titulo + info["teoria"] + info["trampa"] + info["ejercicio"]).lower()
+        coincide_texto = busqueda in texto_completo
+        
+        if coincide_unidad and coincide_texto:
+            encontrados += 1
+            with st.expander(f"📖 {titulo}"):
+                st.caption(f"**Unidad:** {info['unidad']}")
+                st.write(info["teoria"])
+                
+                st.markdown("**Fórmulas clave:**")
+                for f in info["formulas"]:
+                    st.latex(f)
+                
+                st.error(f"⚠️ **Trampa de examen:** {info['trampa']}")
+                st.info(f"✏️ **Ejemplo resuelto:** {info['ejercicio']}")
+                
+    if encontrados == 0:
+        st.warning("No se encontraron temas con ese filtro. Probá con otra palabra.")
+
+# --- PESTAÑA 2: ESTEQUIOMETRÍA CON PUBCHEM ---
+with tab2:
+    st.subheader("Buscador Químico en Vivo (PubChem)")
+    st.caption("Ingresá nombre en inglés o fórmula (ej: ethanol, glucose, H2SO4, benzene, NaOH)")
+    
+    consulta = st.text_input("Nombre o fórmula del compuesto:", value="ethanol").strip()
+    gramos = st.number_input("Masa en gramos (g):", min_value=0.0, value=100.0)
+    
+    if consulta:
+        url = f"https://nih.gov{consulta}/property/MolecularFormula,MolecularWeight,IUPACName/JSON"
+        try:
+            respuesta = requests.get(url, timeout=5)
+            if respuesta.status_code == 200:
+                datos = respuesta.json()["PropertyTable"]["Properties"][0]
+                formula = datos["MolecularFormula"]
+                pm = float(datos["MolecularWeight"])
+                iupac = datos.get("IUPACName", "No disponible")
+                
+                moles = gramos / pm
+                st.success(f"**{formula}** — Peso Molecular: **{pm} g/mol**")
+                st.write(f"**Nombre IUPAC:** {iupac}")
+                st.metric(label=f"Moles en {gramos} g", value=f"{round(moles, 4)} mol")
+            else:
+                st.warning("Compuesto no encontrado. Probá su nombre en inglés (ej: sulfuric acid).")
+        except Exception:
+            st.error("Error de conexión con PubChem. Intentá nuevamente.")
+
+# --- PESTAÑA 3: GASES IDEALES ---
+with tab3:
+    st.subheader("Simulador de Gases Ideales")
     n = st.slider("Moles de gas (n)", 0.5, 10.0, 1.0, 0.5)
     T_celsius = st.slider("Temperatura (°C)", -50, 500, 25)
     V_actual = st.number_input("Volumen puntual (Litros)", min_value=0.1, value=10.0)
@@ -32,57 +93,3 @@ with tab1:
     ax.legend()
     st.pyplot(fig)
 
-# --- PESTAÑA 2: ESTEQUIOMETRÍA CON API REAL (PUBCHEM) ---
-with tab2:
-    st.subheader("Buscador Químico en Vivo (PubChem)")
-    st.caption("Ingresá el nombre en inglés o fórmula (ej: ethanol, glucose, H2SO4, benzene, caffeine)")
-    
-    consulta = st.text_input("Nombre o fórmula del compuesto:", value="ethanol").strip()
-    gramos = st.number_input("Masa en gramos (g):", min_value=0.0, value=100.0)
-    
-    if consulta:
-        url = f"https://nih.gov{consulta}/property/MolecularFormula,MolecularWeight,IUPACName/JSON"
-        try:
-            respuesta = requests.get(url, timeout=5)
-            if respuesta.status_code == 200:
-                datos = respuesta.json()["PropertyTable"]["Properties"][0]
-                formula = datos["MolecularFormula"]
-                pm = float(datos["MolecularWeight"])
-                iupac = datos.get("IUPACName", "No disponible")
-                
-                moles = gramos / pm
-                st.success(f"**{formula}** — Peso Molecular: **{pm} g/mol**")
-                st.write(f"**Nombre IUPAC:** {iupac}")
-                st.metric(label=f"Moles en {gramos} g", value=f"{round(moles, 4)} mol")
-            else:
-                st.warning("No se encontró ese compuesto en PubChem. Probá escribir su nombre en inglés (ej: sulfuric acid).")
-        except Exception:
-            st.error("Error de conexión con la base de datos. Intentá de nuevo.")
-
-# --- PESTAÑA 3: BIBLIOTECA DE APUNTES ---
-with tab3:
-    st.subheader("Enciclopedia Rápida")
-    biblioteca = {
-        "Ley de los Gases Ideales": {
-            "materia": "Química General / Fisicoquímica",
-            "explicacion": "Relaciona presión, volumen, temperatura y cantidad de sustancia en gases donde las interacciones moleculares son despreciables.",
-            "formula": r"P \cdot V = n \cdot R \cdot T"
-        },
-        "Molaridad (M)": {
-            "materia": "Química General",
-            "explicacion": "Indica los moles de soluto disueltos por cada litro de solución total.",
-            "formula": r"M = \frac{n_{\text{soluto}}}{V_{\text{solución (L)}}}"
-        },
-        "Primera Ley de la Termodinámica": {
-            "materia": "Termodinámica",
-            "explicacion": "La energía no se crea ni se destruye; el cambio en la energía interna de un sistema cerrado equivale al calor recibido menos el trabajo realizado.",
-            "formula": r"\Delta U = Q - W"
-        }
-    }
-    
-    busqueda = st.text_input("🔍 Buscar concepto o materia:").lower()
-    for titulo, info in biblioteca.items():
-        if busqueda in titulo.lower() or busqueda in info["materia"].lower():
-            with st.expander(f"📖 {titulo} ({info['materia']})"):
-                st.write(info["explicacion"])
-                st.latex(info["formula"])
